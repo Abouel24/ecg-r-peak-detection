@@ -2,8 +2,7 @@
 
 Filtrage d’un signal ECG, détection des pics R (méthode inspirée de Pan-Tompkins) et estimation de la fréquence cardiaque.
 
-Projet en binôme : **Mohamed Azeddagh** et **Youssef Abouelmahassine**.
-Master d’Excellence IISE, Université Ibn Zohr (Agadir), module FPGA, VHDL et Traitement de Signal Numérique, Pr. El Farnane, 2026.
+Auteur : **Youssef Abouelmahassine**, 2026.
 
 ![Pics R détectés](figures/fig5_pics_r.png)
 
