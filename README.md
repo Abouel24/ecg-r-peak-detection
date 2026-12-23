@@ -16,7 +16,6 @@ L’étude sous Simulink compare la double précision à un CAN 12 bits avec des
 | `matlab/` | Script de filtrage et de détection |
 | `vhdl/` | Filtre FIR (conception, non testé) |
 | `figures/` | Résultats |
-| `docs/` | Rapport |
 | `demo/` | Simulateur interactif sur signal synthétique (ouvrir le fichier HTML) |
 
 ## Exécution
