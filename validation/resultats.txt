@@ -1,0 +1,2 @@
+seuil fixe: 2273 battements, VP=2272, FN=1, FP=0, sensibilite=99.96 %, precision=100.00 %
+seuil adaptatif: 2273 battements, VP=2272, FN=1, FP=0, sensibilite=99.96 %, precision=100.00 %

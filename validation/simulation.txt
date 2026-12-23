@@ -1,0 +1,2 @@
+../vhdl/tb_fir_bp_serie.vhd:29:5:@7416040ns:(report note): echantillons=3600 erreurs=0
+simulation finished @7416040ns
