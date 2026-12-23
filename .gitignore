@@ -1,0 +1,7 @@
+*.dat
+*.atr
+*.hea
+*.asv
+slprj/
+*.slxc
+work/

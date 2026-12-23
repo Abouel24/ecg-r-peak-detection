@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulateur ECG : détection des pics R</title>
+<meta name="claude:search" content="Tableau de bord React qui simule un signal ECG et la détection des pics R (méthode Pan-Tompkins). On compare filtres et seuils avec des indicateurs, des onglets et des tracés sur papier d’électrocardiogramme.">
+<style>:root{color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}body{margin:0;background:#030706;color:#dbe7e3;font:14px/1.5 system-ui,sans-serif}
+.m{max-width:1200px;margin:auto;padding:16px}header,nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px}nav{justify-content:flex-start}nav span{flex:1}h1{font-size:1.3rem;margin:0}small{font-size:12px;color:#7f958e;font-weight:400}
+button{font:inherit;background:#0b1412;color:#dbe7e3;border:1px solid #23403a;border-radius:4px;padding:7px 13px;margin-right:4px;cursor:pointer}button[aria-pressed=true]{background:#dbe7e3;color:#030706}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:2px;margin-bottom:2px}.scr,.num,.cards div{background:#060d0b;border:1px solid #17332b;padding:8px 10px}canvas{display:block;width:100%}
+.num strong{display:block;font-size:5rem;line-height:1.15;font-variant-numeric:tabular-nums}.num em{font-size:2rem;font-style:normal;color:#ff5d6c}.g,.g strong{color:#3dff9a}.c,.c strong{color:#46d9ff}i{opacity:.15;font-style:normal;font-size:1.6rem;color:#ff5d6c}i.on{opacity:1}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:2px}.cards strong{display:block;font-size:2rem;color:#ffd866}footer{color:#7f958e;margin-top:10px;font-size:12px}
+@media(max-width:700px){.row{grid-template-columns:minmax(0,1fr)}.num strong{font-size:3.5rem}}</style></head><body><div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>
+const FS=360,N=21600,$=i=>document.getElementById(i);
+const half=[-200,-214,-255,-305,-335,-313,-209,0,325,762,1288,1866,2447,2976,3400,3673];
+const OLD=[...half,3768,...half.slice().reverse()].map(v=>v/32768);
+const NEW=(()=>{const M=100,h=[];const lp=(fc,m)=>m===0?2*fc/FS:Math.sin(2*Math.PI*fc*m/FS)/(Math.PI*m);
+for(let i=0;i<=M;i++)h.push((lp(15,i-50)-lp(5,i-50))*(.54-.46*Math.cos(2*Math.PI*i/M)));
+const g=mag(h,10);return h.map(v=>Math.round(v/g*32768)/32768)})();
+function mag(h,f){let r=0,i=0;h.forEach((v,k)=>{const w=2*Math.PI*f*k/FS;r+=v*Math.cos(w);i-=v*Math.sin(w)});return Math.hypot(r,i)}
+function make(p){let s=7;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+const x=new Float64Array(N),truth=[],ect=new Set();for(let k=0;k<p.e;k++)ect.add(8+Math.floor(k*64/p.e));
+let t=.5,k=0;while(t<59.5){const E=ect.has(k),rr=.8+(rnd()-.5)*.07;truth.push(Math.round(t*FS));
+const amp=(t>30?1-p.a/100:1)*(E?1.15:1),W=E?2.2:1;
+const waves=[[E?0:.12,-.17,.025],[-.1,-.028,.009],[1.05,0,.011*W],[-.22,.03,.01*W],[E?-.25:.28,.24,.045]];
+for(let i=Math.max(0,Math.round((t-.4)*FS));i<Math.min(N,(t+.5)*FS);i++){const u=i/FS-t;for(const[A,m,sg]of waves)x[i]+=amp*A*Math.exp(-((u-m)**2)/(2*sg*sg))}
+t+=ect.has(k+1)?.52:E?1.08:rr;k++}
+for(let i=0;i<N;i++){const u=i/FS;x[i]+=p.d*Math.sin(2*Math.PI*.3*u)+p.s*Math.sin(2*Math.PI*50*u)+p.n*(rnd()+rnd()+rnd()-1.5)*2}
+return{x,truth}}
+function run(sig,p){const{x,truth}=sig,step=5/2**p.q,h=p.f==='old'?OLD:NEW,L=h.length;
+const q=x.map(v=>Math.max(-2.5,Math.min(2.5,Math.round(v/step)*step)));
+const y=new Float64Array(N);for(let n=0;n<N;n++){let a=0;for(let k=0;k<L&&k<=n;k++)a+=h[k]*q[n-k];y[n]=a}
+const z=new Float64Array(N);let acc=0;const sq=i=>i>0?((y[i]-y[i-1])*FS)**2:0;
+for(let n=0;n<N;n++){acc+=sq(n)-(n>=54?sq(n-54):0);z[n]=acc/54}
+const peaks=[];for(let n=1;n<N-1;n++)if(z[n]>z[n-1]&&z[n]>=z[n+1]){const l=peaks[peaks.length-1];if(l===undefined||n-l>90)peaks.push(n);else if(z[n]>z[l])peaks[peaks.length-1]=n}
+const skip=L;let mx=0;for(let i=skip;i<3600;i++)mx=Math.max(mx,z[i]);
+let spk=mx*.6,npk=mx*.05;const thr=new Float64Array(N),det=[];let last=0;
+for(const c of peaks){if(c<skip)continue;let th=p.t==='fix'?.35*mx:npk+.25*(spk-npk);
+if(p.t==='ada'&&det.length&&c-det[det.length-1]>500)th*=.5;
+thr.fill(th,last,c+1);last=c+1;
+if(z[c]>th){spk=.125*z[c]+.875*spk;det.push(c)}else npk=.125*z[c]+.875*npk}
+thr.fill(last?thr[last-1]:.35*mx,last);
+const d=(L-1)/2+27,pics=det.map(c=>{const m=Math.round(c-d),lo=Math.max(0,m-40),hi=Math.min(N-1,m+40);let base=0;for(let i=lo;i<=hi;i++)base+=x[i];base/=hi-lo+1;let b=lo,bv=-1;for(let i=lo;i<=hi;i++){const v=x[i]-base;if(v>bv){bv=v;b=i}}return b});
+const used=new Set(),miss=[];let tp=0;for(const r of truth){const j=pics.findIndex((v,i)=>!used.has(i)&&Math.abs(v-r)<=54);if(j<0)miss.push(r);else{used.add(j);tp++}}
+const rr=pics.slice(1).map((v,i)=>(v-pics[i])/FS),med=[...rr].sort((a,b)=>a-b)[rr.length>>1]||.8;
+const ok=rr.map(v=>v>.75*med&&v<1.25*med),good=rr.filter((v,i)=>ok[i]);
+const fc=a=>a.length?(60*a.length/a.reduce((s,v)=>s+v,0)).toFixed(1):'–';
+return{y,z,thr,pics,miss,rr,ok,tp,fp:pics.length-tp,se:(100*tp/truth.length).toFixed(1),pp:pics.length?(100*tp/pics.length).toFixed(1):'0',raw:fc(rr),clean:fc(good)}}
+const { useState, useMemo, useEffect, useRef } = React;
+const SC = { "Repos": { d: 0.1, n: 0.02, s: 0.03, a: 0, e: 0 }, "Mouvement": { d: 0.8, n: 0.12, s: 0.08, a: 0, e: 0 }, "Secteur": { d: 0.2, n: 0.03, s: 0.35, a: 0, e: 0 }, "Arythmie": { d: 0.2, n: 0.03, s: 0.05, a: 0, e: 7 }, "Signal faible": { d: 0.35, n: 0.04, s: 0.08, a: 45, e: 4 } };
+const WIN = 2160;
+function Sweep({ data, color, pos, h, peaks, lo, hi, thr }) {
+  const ref = useRef();
+  useEffect(() => {
+    const c = ref.current, r = devicePixelRatio || 1, w = c.clientWidth;
+    if (c.width !== Math.round(w * r)) {
+      c.width = w * r;
+      c.height = h * r;
+    }
+    const g = c.getContext("2d");
+    g.setTransform(r, 0, 0, r, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.lineWidth = 1;
+    for (let i = 0; i <= 30; i++) {
+      g.strokeStyle = i % 5 ? "#0c1a16" : "#17332b";
+      g.beginPath();
+      g.moveTo(i * w / 30, 0);
+      g.lineTo(i * w / 30, h);
+      g.stroke();
+    }
+    for (let y = 0; y < h; y += w / 30) {
+      g.strokeStyle = "#0c1a16";
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(w, y);
+      g.stroke();
+    }
+    const Y = (v) => h - 8 - (v - lo) / (hi - lo) * (h - 22), start = pos - pos % WIN, gap = 90;
+    const idx = (x) => x <= pos % WIN ? start + x : start - WIN + x;
+    const trace = (a, col, lw) => {
+      g.strokeStyle = col;
+      g.lineWidth = lw;
+      g.beginPath();
+      let pen = false;
+      for (let x = 0; x < WIN; x += 2) {
+        const i = idx(x);
+        if (i < 0 || x > pos % WIN && x < pos % WIN + gap) {
+          pen = false;
+          continue;
+        }
+        const px = x / WIN * w, py = Y(a[i]);
+        pen ? g.lineTo(px, py) : g.moveTo(px, py);
+        pen = true;
+      }
+      g.stroke();
+    };
+    if (thr) trace(thr, "#ff5d6c", 1);
+    g.shadowColor = color;
+    g.shadowBlur = 7;
+    trace(data, color, 1.8);
+    g.shadowBlur = 0;
+    if (peaks) for (const p of peaks) {
+      const x = p - (p >= start ? start : start - WIN);
+      if (x >= 0 && x < WIN && p <= pos && p > pos - WIN + gap) {
+        g.fillStyle = "#fff";
+        g.fillText("R", x / WIN * w - 3, Math.max(10, Y(data[p]) - 5));
+      }
+    }
+  });
+  return /* @__PURE__ */ React.createElement("canvas", { ref, style: { height: h } });
+}
+const Btn = ({ a, f, children }) => /* @__PURE__ */ React.createElement("button", { "aria-pressed": a, onClick: f }, children);
+function App() {
+  const [sc, setSc] = useState("Signal faible"), [imp, setImp] = useState(true), [on, setOn] = useState(true), [sp, setSp] = useState(1), [pos, setPos] = useState(WIN - 1);
+  const R = useMemo(() => {
+    const p = { ...SC[sc], q: 12 }, sig = make(p);
+    return { sig, old: run(sig, { ...p, f: "old", t: "fix" }), neu: run(sig, { ...p, f: "new", t: "ada" }) };
+  }, [sc]);
+  const cur = imp ? R.neu : R.old;
+  useEffect(() => {
+    if (!on) return;
+    let id, last2 = performance.now();
+    const f = (t) => {
+      const d = Math.min(0.1, (t - last2) / 1e3);
+      last2 = t;
+      setPos((v) => (v + Math.round(d * 360 * sp)) % N);
+      id = requestAnimationFrame(f);
+    };
+    id = requestAnimationFrame(f);
+    return () => cancelAnimationFrame(id);
+  }, [on, sp]);
+  const seen = cur.pics.filter((p) => p <= pos), last = seen.slice(-6), bpm = last.length > 1 ? Math.round(60 * 360 * (last.length - 1) / (last[last.length - 1] - last[0])) : "--";
+  const beat = seen.length && pos - seen[seen.length - 1] < 60;
+  const alarm = bpm === "--" ? "Acquisition" : bpm < 60 ? "Fr\xE9quence basse" : bpm > 100 ? "Fr\xE9quence \xE9lev\xE9e" : "Rythme dans la plage 60-100";
+  const zmax = useMemo(() => {
+    let m = 1;
+    for (let i = 200; i < N; i++) m = Math.max(m, cur.z[i]);
+    return m;
+  }, [cur]);
+  return /* @__PURE__ */ React.createElement("div", { className: "m" }, /* @__PURE__ */ React.createElement("header", null, /* @__PURE__ */ React.createElement("h1", null, "Moniteur ECG ", /* @__PURE__ */ React.createElement("small", null, "simulation, signal synth\xE9tique, pas un dispositif m\xE9dical")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement(Btn, { a: !imp, f: () => setImp(false) }, "VHDL + seuil fixe"), /* @__PURE__ */ React.createElement(Btn, { a: imp, f: () => setImp(true) }, "Cha\xEEne am\xE9lior\xE9e"))), /* @__PURE__ */ React.createElement("nav", null, Object.keys(SC).map((k) => /* @__PURE__ */ React.createElement(Btn, { key: k, a: sc === k, f: () => {
+    setSc(k);
+    setPos(WIN - 1);
+  } }, k)), /* @__PURE__ */ React.createElement("span", null), /* @__PURE__ */ React.createElement(Btn, { a: false, f: () => setOn(!on) }, on ? "Pause" : "Lecture"), [1, 2, 4].map((v) => /* @__PURE__ */ React.createElement(Btn, { key: v, a: sp === v, f: () => setSp(v) }, "\xD7", v))), /* @__PURE__ */ React.createElement("section", { className: "row" }, /* @__PURE__ */ React.createElement("div", { className: "scr" }, /* @__PURE__ */ React.createElement("b", { className: "g" }, "ECG d\u2019entr\xE9e (mV), fen\xEAtre de 6 s"), /* @__PURE__ */ React.createElement(Sweep, { data: R.sig.x, color: "#3dff9a", pos, h: 250, lo: -1, hi: 1.8, peaks: cur.pics })), /* @__PURE__ */ React.createElement("div", { className: "num g" }, "Fr\xE9quence cardiaque", /* @__PURE__ */ React.createElement("strong", null, bpm), "bpm ", /* @__PURE__ */ React.createElement("i", { className: beat ? "on" : "" }, "\u2665"), /* @__PURE__ */ React.createElement("p", null, alarm))), /* @__PURE__ */ React.createElement("section", { className: "row" }, /* @__PURE__ */ React.createElement("div", { className: "scr" }, /* @__PURE__ */ React.createElement("b", { className: "c" }, "\xC9nergie int\xE9gr\xE9e et seuil (rouge)"), /* @__PURE__ */ React.createElement(Sweep, { data: cur.z, thr: cur.thr, color: "#46d9ff", pos, h: 150, lo: 0, hi: zmax * 1.05 })), /* @__PURE__ */ React.createElement("div", { className: "num c" }, "D\xE9tect\xE9s / manqu\xE9s", /* @__PURE__ */ React.createElement("strong", null, seen.length, /* @__PURE__ */ React.createElement("em", null, "/", cur.miss.filter((p) => p <= pos).length)), "depuis le d\xE9but")), /* @__PURE__ */ React.createElement("section", { className: "cards" }, [["Sensibilit\xE9", "se", " %"], ["Pr\xE9cision", "pp", " %"], ["Fausses d\xE9tections", "fp", ""], ["FC moyenne filtr\xE9e", "clean", " bpm"]].map(([l, k, u]) => /* @__PURE__ */ React.createElement("div", { key: k }, l, /* @__PURE__ */ React.createElement("strong", null, cur[k], u), /* @__PURE__ */ React.createElement("small", null, imp ? "VHDL + seuil fixe : " + R.old[k] + u : "Cha\xEEne am\xE9lior\xE9e : " + R.neu[k] + u)))), /* @__PURE__ */ React.createElement("footer", null, "Temps simul\xE9 : ", (pos / 360).toFixed(1), " s sur 60. Les indicateurs du bas portent sur les 60 s. Projet de M. Azeddagh et Y. Abouelmahassine."));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(/* @__PURE__ */ React.createElement(App, null));
+</script></body></html>
